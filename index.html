@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1반에서 일어난 이상한 일</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800;900&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: manipulation;
+            transition: background-color 0.5s ease;
+            word-break: keep-all;
+            overflow-wrap: break-word;
+        }
+        .break-keep {
+            word-break: keep-all;
+            overflow-wrap: break-word;
+        }
+        .btn-touch {
+            min-height: 4.5rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            word-break: keep-all;
+            overflow-wrap: break-word;
+        }
+        .btn-touch:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 28px -5px rgba(0, 0, 0, 0.7);
+        }
+        .btn-touch:active {
+            transform: scale(0.97);
+        }
+        .scene-illustration {
+            animation: fadeInScale 0.45s ease-out;
+        }
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: translateY(12px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+    </style>
+</head>
+<body id="app-body" class="bg-slate-950 min-h-screen text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 md:p-10 transition-colors duration-500">
+
+    <main id="app-container" class="w-full max-w-5xl bg-slate-900/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-700/70 overflow-hidden min-h-[720px] sm:min-h-[800px] flex flex-col justify-between p-6 sm:p-10 md:p-12 relative transition-all duration-500">
+
+        <!-- Header / Controls Bar -->
+        <header id="header-bar" class="w-full flex items-center justify-between pb-5 mb-4 border-b border-slate-700/80 hidden">
+            <span class="text-slate-200 font-extrabold text-xl sm:text-2xl flex items-center gap-3 tracking-tight">
+                <span class="text-2xl sm:text-3xl">📖</span> <span>1반에서 일어난 이상한 일</span>
+            </span>
+            <div class="flex items-center gap-3">
+                <button id="sound-toggle-btn" onclick="toggleScaryAudio()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/70 px-3 py-2 rounded-xl text-sm sm:text-base font-bold transition flex items-center gap-1.5">
+                    🔊 배경음
+                </button>
+                <span id="scene-badge" class="bg-indigo-900/90 text-indigo-100 border border-indigo-400/40 px-5 py-2 rounded-2xl font-black text-base sm:text-xl shadow-md">
+                    진행 중
+                </span>
+            </div>
+        </header>
+
+        <!-- Dynamic Content Display Area -->
+        <section id="screen-content" class="flex-1 flex flex-col justify-center my-3 sm:my-6">
+            <!-- Content dynamically rendered via JavaScript -->
+        </section>
+
+        <!-- Action Buttons / Choice Area -->
+        <footer id="screen-actions" class="w-full pt-4 sm:pt-6 flex flex-col gap-4">
+            <!-- Choice buttons dynamically rendered via JavaScript -->
+        </footer>
+
+    </main>
+
+    <script>
+        let currentSceneId = 'start';
+        let quizTimer = null;
+        let timeLeft = 15;
+
+        // Web Audio API Safe Scary Audio Generator
+        let audioCtx = null;
+        let masterGain = null;
+        let droneOsc1 = null;
+        let droneOsc2 = null;
+        let chimeInterval = null;
+        let isAudioMuted = false;
+
+        function enableAudioOnInteraction() {
+            if (audioCtx) {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                return;
+            }
+            try {
+                const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtxClass) return;
+                audioCtx = new AudioCtxClass();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+                masterGain.connect(audioCtx.destination);
+
+                droneOsc1 = audioCtx.createOscillator();
+                droneOsc1.type = 'sine';
+                droneOsc1.frequency.setValueAtTime(55, audioCtx.currentTime);
+
+                droneOsc2 = audioCtx.createOscillator();
+                droneOsc2.type = 'sawtooth';
+                droneOsc2.frequency.setValueAtTime(58.7, audioCtx.currentTime);
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(180, audioCtx.currentTime);
+
+                droneOsc1.connect(masterGain);
+                droneOsc2.connect(filter);
+                filter.connect(masterGain);
+
+                droneOsc1.start();
+                droneOsc2.start();
+            } catch (e) {
+                console.error("Audio init error:", e);
+            }
+        }
+
+        function toggleScaryAudio() {
+            if (!audioCtx) {
+                enableAudioOnInteraction();
+                return;
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+                isAudioMuted = false;
+            } else {
+                if (isAudioMuted) {
+                    masterGain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+                    isAudioMuted = false;
+                } else {
+                    masterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+                    isAudioMuted = true;
+                }
+            }
+            const btn = document.getElementById('sound-toggle-btn');
+            if (btn) {
+                btn.innerText = isAudioMuted ? '🔇 배경음 Off' : '🔊 배경음 On';
+            }
+        }
+
+        const GRAPHICS = {
+            start: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-indigo-400 drop-shadow-[0_10px_20px_rgba(99,102,241,0.3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" opacity="0.6"/><path d="M3 21h18M5 21V9l7-5 7 5v12" opacity="0.4"/></svg>`,
+            school: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-cyan-400 drop-shadow-[0_10px_20px_rgba(6,182,212,0.3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h2M13 10h2M9 14h2M13 14h2"/><path d="M10 21v-4h4v4"/><circle cx="12" cy="7" r="1.5" fill="currentColor"/></svg>`,
+            lock: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-amber-400 drop-shadow-[0_10px_25px_rgba(251,191,36,0.4)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5" fill="currentColor"/><path d="M9 3.5h6M12 2v3" opacity="0.8"/></svg>`,
+            notes: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-rose-400 drop-shadow-[0_10px_20px_rgba(244,63,94,0.3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13" stroke="red" stroke-width="2"/><line x1="16" y1="17" x2="8" y2="17" stroke="red" stroke-width="2"/><circle cx="12" cy="10" r="1" fill="red"/></svg>`,
+            monsters: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-red-500 drop-shadow-[0_12px_28px_rgba(239,68,68,0.5)] animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 7 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="9" cy="9" r="2" fill="red"/><circle cx="15" cy="9" r="2" fill="red"/><path d="M8 15s1.5 2.5 4 2.5 4-2.5 4-2.5" stroke="red" stroke-width="2"/><path d="M12 17.5v3" stroke="red" stroke-width="2"/></svg>`,
+            confront: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-purple-400 drop-shadow-[0_10px_25px_rgba(192,132,252,0.4)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="rgba(192,132,252,0.2)"/><circle cx="12" cy="12" r="9" opacity="0.3"/></svg>`,
+            ending_escape: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-emerald-400 drop-shadow-[0_10px_20px_rgba(52,211,153,0.3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8l4 4-4 4M2 12h20M13 5v14"/><path d="M6 5v14M10 5v14" opacity="0.3"/></svg>`,
+            ending_fail: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-red-600 drop-shadow-[0_10px_25px_rgba(220,38,38,0.5)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15" stroke-width="2"/><line x1="9" y1="9" x2="15" y2="15" stroke-width="2"/></svg>`,
+            ending_closet: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-stone-300 drop-shadow-[0_10px_25px_rgba(214,211,209,0.3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/><circle cx="8" cy="12" r="1.5" fill="red"/><circle cx="16" cy="12" r="1"/></svg>`,
+            ending_hero: `<svg class="w-32 h-32 sm:w-40 sm:h-40 mx-auto text-yellow-300 drop-shadow-[0_12px_30px_rgba(253,224,71,0.5)] animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="rgba(253,224,71,0.2)"/></svg>`
+        };
+
+        const SCENES = {
+            'start': {
+                bgColor: 'bg-slate-950',
+                badge: '게임 시작',
+                badgeStyle: 'bg-indigo-900/90 text-indigo-100 border-indigo-400/40',
+                graphic: GRAPHICS.start,
+                title: '1반에서 일어난 이상한 일',
+                subtitle: '공포의 학교에서 살아남아라!',
+                text: '어두운 밤, 조용한 학교 1반 교실에 무시무시한 비밀이 숨겨져 있습니다.\n당신은 무사히 진실을 밝혀내고 교실을 탈출할 수 있을까요?',
+                choices: [
+                    { text: '😱 게임 시작하기', next: 'scene_1', btnStyle: 'bg-gradient-to-r from-red-800 to-indigo-900 text-white hover:from-red-700 hover:to-indigo-800 border-red-500/50' }
+                ]
+            },
+            'scene_1': {
+                bgColor: 'bg-zinc-950',
+                badge: '1장 : 밤의 교실',
+                badgeStyle: 'bg-zinc-800 text-zinc-200 border-zinc-600',
+                graphic: GRAPHICS.school,
+                title: '어둠에 싸인 1반 교실',
+                text: '우리학교에는 이상한 소문이 돈다. 밤마다 괴물들이 학생들을 잡아간다는 소문, 하지만 서희는 그걸 대수롭지 않게 여기고는 밤에 반에 놔두고 온 필통을 가지러 학교로 갔다.\n\n칠흑 같은 어둠 속, 교실 문을 열자 서늘한 공기가 서희의 목덜미를 스친다. 그런데 1반 교실 깊은 곳에서 정체불명의 교실 잠금장치가 붉게 빛나고 있다.',
+                choices: [
+                    { text: '🔐 교실 암호를 풀어본다', next: 'scene_2', btnStyle: 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-400/40' },
+                    { text: '🏃‍♀️ 무서우니 그냥 집으로 도망친다', next: 'ending_escape', btnStyle: 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-600' }
+                ]
+            },
+            'scene_2': {
+                bgColor: 'bg-indigo-950',
+                badge: '2장 : 암호 퀴즈',
+                badgeStyle: 'bg-amber-900/90 text-amber-100 border-amber-500/40',
+                graphic: GRAPHICS.lock,
+                isQuiz: true,
+                title: '잠긴 교실의 퍼즐',
+                text: '교실 화면에 중학교 2학년 수학 암호 퀴즈가 떠올랐다!\n제한시간(15초) 안에 올바른 수식을 계산해야 한다.\n\n[ 문제 ]\na = 3, b = 2 일 때,\n(15a²b - 10ab²) ÷ 5ab + 4a - b 의 값은?',
+                choices: [
+                    { text: '15', isCorrect: true },
+                    { text: '23', isCorrect: false },
+                    { text: '8', isCorrect: false },
+                    { text: '31', isCorrect: false }
+                ]
+            },
+            'scene_3': {
+                bgColor: 'bg-stone-950',
+                badge: '3장 : 단서 발견',
+                badgeStyle: 'bg-rose-900/90 text-rose-100 border-rose-500/40',
+                graphic: GRAPHICS.notes,
+                title: '교실 속의 피빛 메모',
+                text: '딸깍- 퍼즐이 풀리며 교실 문이 열렸다!\n안에는 필통과 함께, 핏빛 야광 펜으로 삐뚤빼뚤하게 적힌 서늘한 메모 두 장이 들어있었다.\n\n메모에는 학교를 헤매는 두 괴물의 기괴한 서사가 적혀있다...',
+                choices: [
+                    { text: '📜 두 괴물의 기괴한 서사를 읽어본다', next: 'scene_4', btnStyle: 'bg-rose-900 hover:bg-rose-800 text-rose-100 border-rose-500/50' },
+                    { text: '🚪 읽지 않고 곧바로 청소함에 숨는다', next: 'ending_hide_closet', btnStyle: 'bg-stone-800 hover:bg-stone-700 text-stone-300 border-stone-600' }
+                ]
+            },
+            'scene_4': {
+                bgColor: 'bg-red-950',
+                badge: '4장 : 괴물들의 서사',
+                badgeStyle: 'bg-red-900/90 text-red-100 border-red-500/50',
+                graphic: GRAPHICS.monsters,
+                title: '두 괴물의 기괴하고 끔찍한 진실',
+                text: '첫 번째 괴물: 밤새 복도를 쿵쿵대며 걷는 괴물.\n녀석은 창문 밖에서 교실 안을 엿보다 눈이 마주친 아이를 절대로 놓치지 않는다. 아이가 들었던 발자국 소리보다 한 걸음씩 더 가까이 다가와, 마침내 문 바로 앞까지 와서 문고리를 천천히 돌린다.\n\n두 번째 괴물: 붉고 끈적한 침을 뚝뚝 흘리는 거대한 괴물.\n녀석은 땅에 있지 않다. 천장 어두운 구석에 거꾸로 매달려 아이들의 공포를 먹으며 숨을 죽이고 있다. 머리 위에서 차가운 침이 떨어지는 순간, 이미 괴물의 턱밑에 들어온 것이다.',
+                choices: [
+                    { text: '⚡ 진실을 알았으니 두 괴물에 대치해 탈출을 시도한다!', next: 'scene_5', btnStyle: 'bg-gradient-to-r from-red-700 to-amber-700 hover:from-red-600 hover:to-amber-600 text-white border-amber-400/50' }
+                ]
+            },
+            'scene_5': {
+                bgColor: 'bg-purple-950',
+                badge: '5장 : 최후의 대치',
+                badgeStyle: 'bg-purple-900/90 text-purple-100 border-purple-400/40',
+                graphic: GRAPHICS.confront,
+                title: '동시에 몰려오는 두 괴물',
+                text: '메모를 다 읽는 순간! 쿵-!! 복도에서 거대한 발자국 소리가 문 바로 앞까지 다가왔고, 머리 위 천장에서는 붉고 끈적한 침이 서희의 어깨 위로 뚝... 뚝... 떨어지기 시작했다!\n\n두 괴물이 동시에 서희를 압박해 온다! 지금 어떻게 행동할 것인가?',
+                choices: [
+                    { text: '✨ 메모에 적힌 봉인 주문을 크게 외운다', next: 'ending_hero', btnStyle: 'bg-amber-600 hover:bg-amber-500 text-slate-950 font-black border-amber-300' },
+                    { text: '🏃 복도 괴물을 피해 문을 박차고 뛰어나간다', next: 'ending_hallway_monster', btnStyle: 'bg-red-800 hover:bg-red-700 text-white border-red-500/50' },
+                    { text: '🧹 구석에 있는 청소함 속으로 냅다 숨는다', next: 'ending_hide_closet', btnStyle: 'bg-stone-800 hover:bg-stone-700 text-stone-200 border-stone-500' }
+                ]
+            },
+            'ending_escape': {
+                bgColor: 'bg-slate-950',
+                badge: '결말 : 도망자',
+                badgeStyle: 'bg-slate-800 text-slate-300 border-slate-600',
+                graphic: GRAPHICS.ending_escape,
+                title: '비겁하지만 안전한 탈출',
+                text: '서희는 두려움을 견디지 못하고 필통을 포기한 채 교실 밖으로 뛰어나갔다.\n뒤에서 기괴한 쿵쿵 소리가 들렸지만 뒤도 돌아보지 않고 학교를 빠져나왔다.\n\n필통은 잃어버렸지만, 최소한 목숨은 건졌다...',
+                choices: [
+                    { text: '🔄 다시 도전하기', next: 'start', btnStyle: 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-400/40' }
+                ]
+            },
+            'ending_quiz_fail': {
+                bgColor: 'bg-neutral-950',
+                badge: '결말 : 타임오버',
+                badgeStyle: 'bg-red-950 text-red-200 border-red-800',
+                graphic: GRAPHICS.ending_fail,
+                title: '어둠 속의 경고음',
+                text: '삐--! 제한시간이 지나자 교실에서 시끄러운 경고음이 울렸다.\n경고음을 들은 복도의 쿵쿵대는 괴물이 교실 문을 부수고 들어왔다!\n\n서희의 비명소리가 어두운 학교 복도에 울려 퍼졌다...',
+                choices: [
+                    { text: '🔄 다시 도전하기', next: 'start', btnStyle: 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-400/40' }
+                ]
+            },
+            'ending_hide_closet': {
+                bgColor: 'bg-stone-950',
+                badge: '결말 : 갇힌 소름',
+                badgeStyle: 'bg-stone-800 text-stone-300 border-stone-600',
+                graphic: GRAPHICS.ending_closet,
+                title: '청소함 구멍 너머의 시선',
+                text: '서희는 숨을 죽인 채 청소용구함 안으로 들어가 문을 꼭 잠갔다.\n밖에서는 쿵쿵거리는 소리가 청소함 앞까지 다가와 멈췄다. 숨이 막힐 듯한 침묵이 흐르던 그 순간...\n\n청소함에 뚫려있던 자그마한 구멍 난 곳으로 괴물이 이미 안쪽의 서희를 또렷하게 노려보고 있었다.\n괴물과 눈이 마주친 서희는 비명조차 지르지 못했다.',
+                choices: [
+                    { text: '🔄 다시 도전하기', next: 'start', btnStyle: 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-400/40' }
+                ]
+            },
+            'ending_hallway_monster': {
+                bgColor: 'bg-red-950',
+                badge: '결말 : 문 앞의 파수꾼',
+                badgeStyle: 'bg-red-900 text-red-100 border-red-600',
+                graphic: GRAPHICS.monsters,
+                title: '눈이 마주친 대가',
+                text: '서희는 복도로 뛰어나가려 문을 왈칵 열었다.\n하지만 문 바로 앞에는 밤새 복도를 쿵쿵대며 서성이던 괴물이 서희를 기다리고 있었다.\n\n괴물은 기괴하게 미소지으며 서희의 목덜미를 낚아채 어둠 속으로 사라졌다.',
+                choices: [
+                    { text: '🔄 다시 도전하기', next: 'start', btnStyle: 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-400/40' }
+                ]
+            },
+            'ending_hero': {
+                bgColor: 'bg-amber-950',
+                badge: '진 결말 : 비밀 영웅',
+                badgeStyle: 'bg-amber-800 text-amber-100 border-amber-400',
+                graphic: GRAPHICS.ending_hero,
+                title: '아무도 모르는 학교의 영웅',
+                text: '서희는 메모에 적힌 주문을 온 힘을 다해 크게 외쳤다!\n그러자 강렬한 붉은 빛이 교실 전체에 번지며 천장의 거대한 괴물과 복도의 쿵쿵대던 괴물이 고통스러운 비명과 함께 소멸하였다.\n\n다음 날 학교 친구들은 아무것도 모른 채 평소처럼 등교했지만, 밤마다 학생들을 잡아간다던 괴물 소문은 영원히 사라졌다.\n서희는 필통을 챙겨 미소를 지으며, 아무도 모르지만 학교를 구한 비밀 영웅이 되었다!',
+                choices: [
+                    { text: '🎉 처음부터 다시 하기', next: 'start', btnStyle: 'bg-amber-600 hover:bg-amber-500 text-slate-950 font-black border-amber-300' }
+                ]
+            }
+        };
+
+        function startGame() {
+            enableAudioOnInteraction();
+            goToScene('scene_1');
+        }
+
+        function goToScene(sceneId) {
+            enableAudioOnInteraction();
+            if (quizTimer) {
+                clearInterval(quizTimer);
+                quizTimer = null;
+            }
+
+            currentSceneId = sceneId;
+            const scene = SCENES[sceneId];
+            if (!scene) return;
+
+            // Update Body Background Color safely
+            const body = document.getElementById('app-body');
+            if (body) {
+                body.className = `${scene.bgColor} min-h-screen text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 md:p-10 transition-colors duration-500 break-keep`;
+            }
+
+            // Header Display toggle
+            const header = document.getElementById('header-bar');
+            const badge = document.getElementById('scene-badge');
+            if (sceneId === 'start') {
+                if (header) header.classList.add('hidden');
+            } else {
+                if (header) header.classList.remove('hidden');
+                if (badge) {
+                    badge.innerText = scene.badge;
+                    badge.className = `${scene.badgeStyle} px-4 sm:px-5 py-1.5 sm:py-2 rounded-2xl font-black text-sm sm:text-lg shadow-md border break-keep`;
+                }
+            }
+
+            // Render Content
+            const contentArea = document.getElementById('screen-content');
+            let timerHTML = '';
+            if (scene.isQuiz) {
+                timerHTML = `
+                    <div class="w-full bg-slate-800/80 rounded-2xl p-4 mb-6 border border-slate-700 flex items-center justify-between shadow-inner break-keep">
+                        <span class="text-amber-400 font-extrabold text-base sm:text-xl flex items-center gap-2">
+                            ⏱️ 남은 시간
+                        </span>
+                        <span id="timer-display" class="text-2xl sm:text-4xl font-black text-rose-500 tracking-wider">
+                            15초
+                        </span>
+                    </div>
+                `;
+            }
+
+            const formattedText = scene.text.split('\n\n').map(p => `<p class="mb-3 sm:mb-4 leading-relaxed break-keep">${p.replace(/\n/g, '<br>')}</p>`).join('');
+
+            if (contentArea) {
+                contentArea.innerHTML = `
+                    <div class="scene-illustration mb-4 sm:mb-6 text-center">
+                        ${scene.graphic}
+                    </div>
+                    ${timerHTML}
+                    <h1 class="text-2xl sm:text-4xl font-black text-slate-50 mb-4 sm:mb-6 tracking-tight text-center sm:text-left break-keep">${scene.title}</h1>
+                    <div class="text-slate-200 text-base sm:text-xl font-medium sm:leading-relaxed break-keep">
+                        ${formattedText}
+                    </div>
+                `;
+            }
+
+            // Render Actions / Choices
+            const actionsArea = document.getElementById('screen-actions');
+            if (!actionsArea) return;
+            actionsArea.innerHTML = '';
+
+            if (scene.isQuiz) {
+                timeLeft = 15;
+                startQuizTimer();
+
+                // Shuffle Choices
+                const shuffledChoices = [...scene.choices].sort(() => Math.random() - 0.5);
+
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4 w-full';
+
+                shuffledChoices.forEach(choice => {
+                    const btn = document.createElement('button');
+                    btn.className = `btn-touch bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-lg sm:text-xl rounded-2xl p-4 border border-slate-600/80 shadow-lg flex items-center justify-center text-center transition break-keep`;
+                    btn.innerText = choice.text;
+                    btn.onclick = () => {
+                        enableAudioOnInteraction();
+                        if (quizTimer) clearInterval(quizTimer);
+                        if (choice.isCorrect) {
+                            goToScene('scene_3');
+                        } else {
+                            goToScene('ending_quiz_fail');
+                        }
+                    };
+                    grid.appendChild(btn);
+                });
+                actionsArea.appendChild(grid);
+
+            } else {
+                scene.choices.forEach(choice => {
+                    const btn = document.createElement('button');
+                    const customStyle = choice.btnStyle || 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-500';
+                    btn.className = `btn-touch ${customStyle} font-extrabold text-lg sm:text-2xl rounded-2xl p-5 border shadow-xl flex items-center justify-center text-center transition w-full break-keep`;
+                    btn.innerText = choice.text;
+                    btn.onclick = () => {
+                        enableAudioOnInteraction();
+                        if (choice.next === 'scene_1' && sceneId === 'start') {
+                            startGame();
+                        } else {
+                            goToScene(choice.next);
+                        }
+                    };
+                    actionsArea.appendChild(btn);
+                });
+            }
+        }
+
+        function startQuizTimer() {
+            const display = document.getElementById('timer-display');
+            quizTimer = setInterval(() => {
+                timeLeft--;
+                if (display) display.innerText = `${timeLeft}초`;
+                if (timeLeft <= 0) {
+                    clearInterval(quizTimer);
+                    goToScene('ending_quiz_fail');
+                }
+            }, 1000);
+        }
+
+        // Initialize on window load safely
+        window.onload = function() {
+            try {
+                document.body.addEventListener('click', enableAudioOnInteraction, { once: true });
+                document.body.addEventListener('touchstart', enableAudioOnInteraction, { once: true });
+            } catch(e){}
+            goToScene('start');
+        };
+    </script>
+</body>
+</html>
